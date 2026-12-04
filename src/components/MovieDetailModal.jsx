@@ -57,7 +57,7 @@ export default function MovieDetailModal({ movie, isOpen, onClose }) {
                         </div>
 
                         {/* ডান দিকে টাইটেল, ডেসক্রিপশন, রেটিং ও সিজন/এপিসোড */}
-                        <div className="sm:col-span-7 p-6 flex flex-col justify-between gap-5">
+                        <div className="sm:col-span-7 min-w-0 p-6 flex flex-col justify-between gap-5">
                             <div>
                                 <Chip
                                     size="sm"
@@ -108,7 +108,8 @@ export default function MovieDetailModal({ movie, isOpen, onClose }) {
                                         </div>
 
                                         {/* এপিসোডের ছোট স্কয়ার বক্স */}
-                                        <div className="grid grid-cols-4 sm:grid-cols-5 gap-2">
+                                        {/* এপিসোডের ডান-বাম স্ক্রলযোগ্য স্কয়ার বক্স */}
+                                        <div className="flex items-center gap-2.5 overflow-x-auto pb-2 [&::-webkit-scrollbar]:h-1.5 [&::-webkit-scrollbar-track]:bg-white/5 [&::-webkit-scrollbar-track]:rounded-full [&::-webkit-scrollbar-thumb]:bg-purple-400/35 [&::-webkit-scrollbar-thumb]:rounded-full">
                                             {currentSeason?.episodes?.map((ep, idx) => {
                                                 const epHasLink = Boolean(ep.url && ep.url.trim());
                                                 return epHasLink ? (
@@ -117,7 +118,7 @@ export default function MovieDetailModal({ movie, isOpen, onClose }) {
                                                         href={ep.url}
                                                         target="_blank"
                                                         rel="noopener noreferrer"
-                                                        className="flex flex-col items-center justify-center aspect-square rounded-xl bg-purple-500/25 hover:bg-purple-500 text-purple-100 border border-purple-300/35 font-semibold text-xs transition-all shadow-sm"
+                                                        className="shrink-0 w-16 h-16 flex flex-col items-center justify-center rounded-xl bg-purple-500/25 hover:bg-purple-500 text-purple-100 border border-purple-300/35 font-semibold text-xs transition-all shadow-sm"
                                                     >
                                                         {ep.label || `EP ${idx + 1}`}
                                                     </a>
@@ -125,7 +126,7 @@ export default function MovieDetailModal({ movie, isOpen, onClose }) {
                                                     <div
                                                         key={idx}
                                                         title="Upcoming"
-                                                        className="flex flex-col items-center justify-center gap-1 aspect-square rounded-xl bg-white/5 text-amber-200/80 border border-white/10 font-medium text-[11px] cursor-not-allowed"
+                                                        className="shrink-0 w-16 h-16 flex flex-col items-center justify-center gap-1 rounded-xl bg-white/5 text-amber-200/80 border border-white/10 font-medium text-[11px] cursor-not-allowed"
                                                     >
                                                         <Clock className="w-3.5 h-3.5" />
                                                         <span>{ep.label || `EP ${idx + 1}`}</span>
