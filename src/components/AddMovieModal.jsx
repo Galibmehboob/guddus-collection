@@ -85,14 +85,17 @@ export default function AddMovieModal({
     const handleSubmit = async (e) => {
         e.preventDefault();
 
-        if (!title.trim() || !rating.trim() || !watchUrl.trim() || !posterPreview) {
-            setError("দয়া করে ছবি আপলোড করুন এবং প্রয়োজনীয় ঘরগুলো পূরণ করুন।");
+        if (!title.trim() || !rating.trim() || !posterPreview) {
+            setError("দয়া করে ছবি আপলোড করুন এবং নাম ও রেটিং পূরণ করুন।");
             return;
         }
 
-        const formattedUrl = watchUrl.startsWith("http")
-            ? watchUrl.trim()
-            : `https://${watchUrl.trim()}`;
+        const trimmedUrl = watchUrl.trim();
+        const formattedUrl = trimmedUrl
+            ? trimmedUrl.startsWith("http")
+                ? trimmedUrl
+                : `https://${trimmedUrl}`
+            : "";
 
         setIsSaving(true);
         try {
@@ -236,8 +239,8 @@ export default function AddMovieModal({
                         </div>
 
                         <Input
-                            label="Watch Now Link (Google Drive / URL)"
-                            placeholder="https://drive.google.com/file/d/..."
+                            label="Watch Now Link (Optional)"
+                            placeholder="লিংক না দিলে কার্ডে Upcoming দেখাবে"
                             value={watchUrl}
                             onValueChange={setWatchUrl}
                             variant="bordered"
@@ -246,7 +249,6 @@ export default function AddMovieModal({
                                 inputWrapper:
                                     "border-white/15 bg-white/5 hover:border-purple-400/50",
                             }}
-                            isRequired
                         />
                     </ModalBody>
 

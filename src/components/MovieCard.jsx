@@ -1,6 +1,6 @@
 
 import { Card, CardBody, CardFooter, Button, Chip } from "@heroui/react";
-import { Star, Play, Trash2, Pencil } from "lucide-react";
+import { Star, Play, Trash2, Pencil, Clock } from "lucide-react";
 
 export default function MovieCard({
     movie,
@@ -9,13 +9,14 @@ export default function MovieCard({
     onEdit,
     onDelete,
 }) {
+    const hasLink = Boolean(movie.watchUrl && movie.watchUrl.trim());
+
     return (
         <div onClick={() => onSelect(movie)} className="cursor-pointer">
             <Card
                 shadow="none"
                 className="bg-white/[0.07] backdrop-blur-2xl border border-white/15 hover:border-purple-300/40 hover:bg-white/[0.11] hover:-translate-y-1 transition-all duration-300 rounded-xl sm:rounded-2xl overflow-hidden shadow-lg shadow-black/30"
             >
-                {/* ১. ছবির অংশ (মোবাইলে ছোট হাইট) */}
                 <CardBody className="p-0 relative overflow-hidden">
                     <img
                         src={movie.poster}
@@ -63,7 +64,6 @@ export default function MovieCard({
                     )}
                 </CardBody>
 
-                {/* ২. নাম, রেটিং এবং Watch Now বাটন */}
                 <CardFooter className="flex flex-col items-start gap-1.5 sm:gap-2 p-2.5 sm:p-3.5">
                     <h3 className="font-bold text-xs sm:text-sm text-white line-clamp-1">
                         {movie.title}
@@ -74,20 +74,33 @@ export default function MovieCard({
                         <span>{movie.rating} / 10</span>
                     </div>
 
-                    <Button
-                        as="a"
-                        href={movie.watchUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        onClick={(e) => e.stopPropagation()}
-                        size="sm"
-                        fullWidth
-                        radius="lg"
-                        className="mt-0.5 h-7 sm:h-8 text-[11px] sm:text-xs bg-purple-400/20 hover:bg-purple-500 text-purple-200 hover:text-white border border-purple-300/30 font-semibold backdrop-blur-md transition-all"
-                        startContent={<Play className="w-3 h-3 fill-current" />}
-                    >
-                        Watch Now
-                    </Button>
+                    {hasLink ? (
+                        <Button
+                            as="a"
+                            href={movie.watchUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={(e) => e.stopPropagation()}
+                            size="sm"
+                            fullWidth
+                            radius="lg"
+                            className="mt-0.5 h-7 sm:h-8 text-[11px] sm:text-xs bg-purple-400/20 hover:bg-purple-500 text-purple-200 hover:text-white border border-purple-300/30 font-semibold backdrop-blur-md transition-all"
+                            startContent={<Play className="w-3 h-3 fill-current" />}
+                        >
+                            Watch Now
+                        </Button>
+                    ) : (
+                        <Button
+                            isDisabled
+                            size="sm"
+                            fullWidth
+                            radius="lg"
+                            className="mt-0.5 h-7 sm:h-8 text-[11px] sm:text-xs bg-white/10 text-amber-200/90 border border-amber-300/25 font-semibold backdrop-blur-md opacity-90"
+                            startContent={<Clock className="w-3 h-3" />}
+                        >
+                            Upcoming
+                        </Button>
+                    )}
                 </CardFooter>
             </Card>
         </div>

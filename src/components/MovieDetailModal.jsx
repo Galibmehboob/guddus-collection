@@ -6,10 +6,12 @@ import {
     Button,
     Chip,
 } from "@heroui/react";
-import { Star, Play, X } from "lucide-react";
+import { Star, Play, X, Clock } from "lucide-react";
+
 
 export default function MovieDetailModal({ movie, isOpen, onClose }) {
     if (!movie) return null;
+    const hasLink = Boolean(movie.watchUrl && movie.watchUrl.trim());
 
     return (
         <Modal
@@ -75,18 +77,30 @@ export default function MovieDetailModal({ movie, isOpen, onClose }) {
                                     <span>{movie.rating} / 10</span>
                                 </div>
 
-                                <Button
-                                    as="a"
-                                    href={movie.watchUrl}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    size="lg"
-                                    radius="xl"
-                                    className="bg-purple-500/85 hover:bg-purple-500 text-white font-semibold shadow-lg shadow-purple-500/25"
-                                    startContent={<Play className="w-5 h-5 fill-current" />}
-                                >
-                                    Watch Now
-                                </Button>
+                                {hasLink ? (
+                                    <Button
+                                        as="a"
+                                        href={movie.watchUrl}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        size="lg"
+                                        radius="xl"
+                                        className="bg-purple-500/85 hover:bg-purple-500 text-white font-semibold shadow-lg shadow-purple-500/25"
+                                        startContent={<Play className="w-5 h-5 fill-current" />}
+                                    >
+                                        Watch Now
+                                    </Button>
+                                ) : (
+                                    <Button
+                                        isDisabled
+                                        size="lg"
+                                        radius="xl"
+                                        className="bg-white/10 text-amber-200 border border-amber-300/25 font-semibold opacity-90"
+                                        startContent={<Clock className="w-5 h-5" />}
+                                    >
+                                        Upcoming
+                                    </Button>
+                                )}
                             </div>
                         </div>
                     </div>
