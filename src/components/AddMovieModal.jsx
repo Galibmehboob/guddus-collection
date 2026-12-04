@@ -7,6 +7,7 @@ import {
     ModalFooter,
     Button,
     Input,
+    Textarea,
     Select,
     SelectItem,
 } from "@heroui/react";
@@ -15,6 +16,30 @@ import { CATEGORIES } from "../data/initialMovies";
 
 const FORM_CATEGORIES = CATEGORIES.filter((cat) => cat !== "All Movies");
 
+// ছবিকে ছোট সাইজে কম্প্রেস করার ফাংশন (Firestore-এর জন্য)
+const compressImage = (file) => {
+    return new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.readAsDataURL(file);
+        reader.onload = (event) => {
+            const img = new Image();
+            img.src = event.target.result;
+            img.onload = () => {
+                const canvas = document.createElement("canvas");
+                const MAX_WIDTH = 450;
+                const scaleSize = MAX_WIDTH / img.width;
+                canvas.width = img.width > MAX_WIDTH ? MAX_WIDTH : img.width;
+                canvas.height =
+                    img.width > MAX_WIDTH ? img.height * scaleSize : img.height;
+
+                const ctx = canvas.getContext("2d");
+                ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                resolve(canvas.toDataURL("image/jpeg", 0.75));
+            };
+        };
+    });
+};
+
 export default function AddMovieModal({
     isOpen,
     onClose,
@@ -22,16 +47,21 @@ export default function AddMovieModal({
     editingMovie,
 }) {
     const [title, setTitle] = useState(editingMovie?.title || "");
+    const [description, setDescription] = useState(
+        editingMovie?.description || ""
+    );
     const [rating, setRating] = useState(editingMovie?.rating || "");
     const [category, setCategory] = useState(
         editingMovie?.category || "English Movie"
     );
     const [watchUrl, setWatchUrl] = useState(editingMovie?.watchUrl || "");
     const [posterPreview, setPosterPreview] = useState(editingMovie?.poster || "");
+    const [isSaving, setIsSaving] = useState(false);
     const [error, setError] = useState("");
 
     const resetForm = () => {
         setTitle("");
+        setDescription("");
         setRating("");
         setCategory("English Movie");
         setWatchUrl("");
@@ -44,28 +74,19 @@ export default function AddMovieModal({
         onClose();
     };
 
-    const handleImageUpload = (e) => {
+    const handleImageUpload = async (e) => {
         const file = e.target.files?.[0];
         if (!file) return;
-
-        if (file.size > 2 * 1024 * 1024) {
-            setError("দয়া করে ২ মেগাবাইটের (2MB) নিচের ছবি আপলোড করুন।");
-            return;
-        }
-
         setError("");
-        const reader = new FileReader();
-        reader.onloadend = () => {
-            setPosterPreview(reader.result);
-        };
-        reader.readAsDataURL(file);
+        const compressedBase64 = await compressImage(file);
+        setPosterPreview(compressedBase64);
     };
 
-    const handleSubmit = (e) => {
+    const handleSubmit = async (e) => {
         e.preventDefault();
 
         if (!title.trim() || !rating.trim() || !watchUrl.trim() || !posterPreview) {
-            setError("দয়া করে ছবি আপলোড করুন এবং সবগুলো ঘর পূরণ করুন।");
+            setError("দয়া করে ছবি আপলোড করুন এবং প্রয়োজনীয় ঘরগুলো পূরণ করুন।");
             return;
         }
 
@@ -73,17 +94,24 @@ export default function AddMovieModal({
             ? watchUrl.trim()
             : `https://${watchUrl.trim()}`;
 
-        onSaveMovie({
-            id: editingMovie ? editingMovie.id : Date.now().toString(),
-            title: title.trim(),
-            rating: rating.trim(),
-            category,
-            poster: posterPreview,
-            watchUrl: formattedUrl,
-        });
-
-        resetForm();
-        onClose();
+        setIsSaving(true);
+        try {
+            await onSaveMovie({
+                id: editingMovie ? editingMovie.id : null,
+                title: title.trim(),
+                description: description.trim(),
+                rating: rating.trim(),
+                category,
+                poster: posterPreview,
+                watchUrl: formattedUrl,
+            });
+            resetForm();
+            onClose();
+        } catch {
+            setError("সেভ করতে সমস্যা হয়েছে। আবার চেষ্টা করুন।");
+        } finally {
+            setIsSaving(false);
+        }
     };
 
     return (
@@ -93,6 +121,7 @@ export default function AddMovieModal({
             placement="center"
             size="md"
             backdrop="blur"
+            scrollBehavior="inside"
             classNames={{
                 base: "bg-slate-900/80 backdrop-blur-2xl border border-white/15 text-slate-100 shadow-2xl",
                 header: "border-b border-white/10",
@@ -115,7 +144,6 @@ export default function AddMovieModal({
                             </p>
                         )}
 
-                        {/* ছবি আপলোড / পরিবর্তন বক্স */}
                         <div>
                             <label className="block text-sm font-medium text-slate-300 mb-1.5">
                                 Movie Poster Image
@@ -155,6 +183,20 @@ export default function AddMovieModal({
                                     "border-white/15 bg-white/5 hover:border-purple-400/50",
                             }}
                             isRequired
+                        />
+
+                        <Textarea
+                            label="Description (Optional)"
+                            placeholder="মুভি বা সিরিজ সম্পর্কে ছোট একটি বিবরণ লিখুন (না দিলেও চলবে)"
+                            value={description}
+                            onValueChange={setDescription}
+                            variant="bordered"
+                            minRows={2}
+                            maxRows={4}
+                            classNames={{
+                                inputWrapper:
+                                    "border-white/15 bg-white/5 hover:border-purple-400/50",
+                            }}
                         />
 
                         <div className="grid grid-cols-2 gap-3">
@@ -213,11 +255,13 @@ export default function AddMovieModal({
                             variant="flat"
                             className="bg-white/10 text-slate-200"
                             onPress={handleClose}
+                            isDisabled={isSaving}
                         >
                             Cancel
                         </Button>
                         <Button
                             type="submit"
+                            isLoading={isSaving}
                             className="bg-purple-500/80 hover:bg-purple-500 text-white font-semibold shadow-lg shadow-purple-500/25"
                         >
                             {editingMovie ? "Save Changes" : "Submit Movie"}

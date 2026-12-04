@@ -1,20 +1,28 @@
 import { useState, useEffect } from "react";
-import { Film } from "lucide-react";
+import { Film, Loader2 } from "lucide-react";
+import {
+  collection,
+  onSnapshot,
+  addDoc,
+  updateDoc,
+  deleteDoc,
+  doc,
+  query,
+  orderBy,
+} from "firebase/firestore";
+import { db } from "./firebase";
 import BackgroundSlideshow from "./components/BackgroundSlideshow";
 import NavbarHeader from "./components/NavbarHeader";
 import MovieCard from "./components/MovieCard";
 import AddMovieModal from "./components/AddMovieModal";
 import AdminLoginModal from "./components/AdminLoginModal";
-import { INITIAL_MOVIES } from "./data/initialMovies";
+import MovieDetailModal from "./components/MovieDetailModal";
 
-const STORAGE_KEY = "guddus_collections_movies";
 const ADMIN_SESSION_KEY = "guddus_collections_admin";
 
 export default function App() {
-  const [movies, setMovies] = useState(() => {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    return saved ? JSON.parse(saved) : INITIAL_MOVIES;
-  });
+  const [movies, setMovies] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
 
   const [isAdmin, setIsAdmin] = useState(() => {
     return sessionStorage.getItem(ADMIN_SESSION_KEY) === "true";
@@ -24,10 +32,22 @@ export default function App() {
   const [isMovieModalOpen, setIsMovieModalOpen] = useState(false);
   const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
   const [editingMovie, setEditingMovie] = useState(null);
+  const [selectedMovie, setSelectedMovie] = useState(null);
 
+  // Firebase Firestore থেকে রিয়েল-টাইমে সব মুভি লোড করা
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(movies));
-  }, [movies]);
+    const q = query(collection(db, "movies"), orderBy("createdAt", "desc"));
+    const unsubscribe = onSnapshot(q, (snapshot) => {
+      const movieList = snapshot.docs.map((docItem) => ({
+        id: docItem.id,
+        ...docItem.data(),
+      }));
+      setMovies(movieList);
+      setIsLoading(false);
+    });
+
+    return () => unsubscribe();
+  }, []);
 
   const handleLoginSuccess = () => {
     setIsAdmin(true);
@@ -49,20 +69,34 @@ export default function App() {
     setIsMovieModalOpen(true);
   };
 
-  const handleSaveMovie = (movieData) => {
-    if (editingMovie) {
-      setMovies((prev) =>
-        prev.map((m) => (m.id === movieData.id ? movieData : m))
-      );
+  const handleSaveMovie = async (movieData) => {
+    if (editingMovie && movieData.id) {
+      const movieRef = doc(db, "movies", movieData.id);
+      await updateDoc(movieRef, {
+        title: movieData.title,
+        description: movieData.description,
+        rating: movieData.rating,
+        category: movieData.category,
+        poster: movieData.poster,
+        watchUrl: movieData.watchUrl,
+      });
     } else {
-      setMovies((prev) => [movieData, ...prev]);
+      await addDoc(collection(db, "movies"), {
+        title: movieData.title,
+        description: movieData.description,
+        rating: movieData.rating,
+        category: movieData.category,
+        poster: movieData.poster,
+        watchUrl: movieData.watchUrl,
+        createdAt: Date.now(),
+      });
     }
     setSelectedCategory(movieData.category);
     setEditingMovie(null);
   };
 
-  const handleDeleteMovie = (id) => {
-    setMovies((prev) => prev.filter((movie) => movie.id !== id));
+  const handleDeleteMovie = async (id) => {
+    await deleteDoc(doc(db, "movies", id));
   };
 
   const filteredMovies =
@@ -72,10 +106,8 @@ export default function App() {
 
   return (
     <div className="dark min-h-screen relative text-slate-100">
-      {/* পেছনের পরিবর্তনশীল ঝাপসা ওয়ালপেপার */}
       <BackgroundSlideshow />
 
-      {/* মূল কন্টেন্ট (ব্যাকগ্রাউন্ডের ওপরে থাকবে) */}
       <div className="relative z-10">
         <NavbarHeader
           selectedCategory={selectedCategory}
@@ -98,7 +130,12 @@ export default function App() {
             </div>
           </div>
 
-          {filteredMovies.length === 0 ? (
+          {isLoading ? (
+            <div className="flex flex-col items-center justify-center py-24 text-purple-200">
+              <Loader2 className="w-10 h-10 animate-spin mb-3" />
+              <p className="text-sm">মুভি লোড হচ্ছে...</p>
+            </div>
+          ) : filteredMovies.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-20 text-center bg-white/[0.06] backdrop-blur-xl rounded-2xl border border-white/15">
               <Film className="w-12 h-12 text-purple-300/50 mb-3" />
               <p className="text-slate-200 font-medium">
@@ -117,6 +154,7 @@ export default function App() {
                   key={movie.id}
                   movie={movie}
                   isAdmin={isAdmin}
+                  onSelect={(m) => setSelectedMovie(m)}
                   onEdit={handleOpenEditModal}
                   onDelete={handleDeleteMovie}
                 />
@@ -125,6 +163,12 @@ export default function App() {
           )}
         </main>
       </div>
+
+      <MovieDetailModal
+        movie={selectedMovie}
+        isOpen={Boolean(selectedMovie)}
+        onClose={() => setSelectedMovie(null)}
+      />
 
       <AddMovieModal
         key={editingMovie?.id || "new"}
