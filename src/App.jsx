@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
-import { Film, Loader2 } from "lucide-react";
+import { Film, Loader2, Search, Sparkles, Clock } from "lucide-react";
+import { Input, Button } from "@heroui/react";
 import {
   collection,
   onSnapshot,
@@ -29,12 +30,14 @@ export default function App() {
   });
 
   const [selectedCategory, setSelectedCategory] = useState("All Movies");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [sortBy, setSortBy] = useState("newest"); // "newest" | "popular"
+
   const [isMovieModalOpen, setIsMovieModalOpen] = useState(false);
   const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
   const [editingMovie, setEditingMovie] = useState(null);
   const [selectedMovie, setSelectedMovie] = useState(null);
 
-  // Firebase Firestore থেকে রিয়েল-টাইমে সব মুভি লোড করা
   useEffect(() => {
     const q = query(collection(db, "movies"), orderBy("createdAt", "desc"));
     const unsubscribe = onSnapshot(q, (snapshot) => {
@@ -101,10 +104,28 @@ export default function App() {
     await deleteDoc(doc(db, "movies", id));
   };
 
-  const filteredMovies =
-    selectedCategory === "All Movies"
-      ? movies
-      : movies.filter((movie) => movie.category === selectedCategory);
+  // সার্চ এবং Newest / Popular সর্টিং
+  const filteredMovies = movies
+    .filter((movie) => {
+      const matchesCategory =
+        selectedCategory === "All Movies" ||
+        movie.category === selectedCategory;
+
+      const q = searchQuery.trim().toLowerCase();
+      const matchesSearch =
+        !q ||
+        movie.title?.toLowerCase().includes(q) ||
+        movie.description?.toLowerCase().includes(q);
+
+      // Popular সিলেক্ট করলে 8.0+ রেটিং বা রেটিং অনুযায়ী সাজাবে
+      return matchesCategory && matchesSearch;
+    })
+    .sort((a, b) => {
+      if (sortBy === "popular") {
+        return (parseFloat(b.rating) || 0) - (parseFloat(a.rating) || 0);
+      }
+      return (b.createdAt || 0) - (a.createdAt || 0);
+    });
 
   return (
     <div className="dark min-h-screen relative text-slate-100">
@@ -120,15 +141,66 @@ export default function App() {
           onLogout={handleLogout}
         />
 
-        <main className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
-          <div className="flex items-center justify-between mb-6">
+        <main className="max-w-7xl mx-auto px-3 sm:px-6 py-6 sm:py-8">
+          {/* টাইটেল + সার্চ বার ও Newest/Popular বাটন */}
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
             <div>
-              <h1 className="text-2xl font-bold text-white tracking-tight">
+              <h1 className="text-xl sm:text-2xl font-bold text-white tracking-tight">
                 {selectedCategory}
               </h1>
-              <p className="text-sm text-purple-200/75 mt-0.5">
+              <p className="text-xs sm:text-sm text-purple-200/75 mt-0.5">
                 মোট {filteredMovies.length}টি আইটেম রয়েছে
               </p>
+            </div>
+
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full md:w-auto">
+              <Input
+                size="sm"
+                radius="full"
+                isClearable
+                placeholder="Search movie or series..."
+                value={searchQuery}
+                onValueChange={setSearchQuery}
+                onClear={() => setSearchQuery("")}
+                startContent={<Search className="w-4 h-4 text-purple-300" />}
+                className="w-full sm:w-64"
+                classNames={{
+                  inputWrapper:
+                    "h-9 bg-white/[0.08] backdrop-blur-xl border border-white/15 hover:border-purple-300/40",
+                }}
+              />
+
+              <div className="flex items-center gap-2">
+                <Button
+                  size="sm"
+                  radius="full"
+                  variant="flat"
+                  className={
+                    sortBy === "newest"
+                      ? "h-9 px-3.5 text-xs sm:text-sm bg-purple-500/80 text-white border border-purple-300/40 font-semibold"
+                      : "h-9 px-3.5 text-xs sm:text-sm bg-white/[0.08] text-slate-300 border border-white/15"
+                  }
+                  startContent={<Clock className="w-3.5 h-3.5" />}
+                  onPress={() => setSortBy("newest")}
+                >
+                  Newest
+                </Button>
+
+                <Button
+                  size="sm"
+                  radius="full"
+                  variant="flat"
+                  className={
+                    sortBy === "popular"
+                      ? "h-9 px-3.5 text-xs sm:text-sm bg-purple-500/80 text-white border border-purple-300/40 font-semibold"
+                      : "h-9 px-3.5 text-xs sm:text-sm bg-white/[0.08] text-slate-300 border border-white/15"
+                  }
+                  startContent={<Sparkles className="w-3.5 h-3.5" />}
+                  onPress={() => setSortBy("popular")}
+                >
+                  Popular
+                </Button>
+              </div>
             </div>
           </div>
 
@@ -141,12 +213,10 @@ export default function App() {
             <div className="flex flex-col items-center justify-center py-20 text-center bg-white/[0.06] backdrop-blur-xl rounded-2xl border border-white/15">
               <Film className="w-12 h-12 text-purple-300/50 mb-3" />
               <p className="text-slate-200 font-medium">
-                এই ক্যাটাগরিতে এখনো কোনো মুভি যোগ করা হয়নি।
+                কোনো মুভি বা সিরিজ পাওয়া যায়নি।
               </p>
               <p className="text-sm text-slate-400 mt-1">
-                {isAdmin
-                  ? 'উপরের "Add Movie" বাটনে ক্লিক করে নতুন মুভি যোগ করুন।'
-                  : "অ্যাডমিন লগইন করে নতুন মুভি যোগ করতে পারবেন।"}
+                সার্চ বা ক্যাটাগরি পরিবর্তন করে দেখুন।
               </p>
             </div>
           ) : (
