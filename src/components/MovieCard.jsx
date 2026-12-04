@@ -9,7 +9,15 @@ export default function MovieCard({
     onEdit,
     onDelete,
 }) {
-    const hasLink = Boolean(movie.watchUrl && movie.watchUrl.trim());
+    const isSeries = movie.category === "Web Series";
+    const hasEpisodeLink =
+        isSeries &&
+        movie.seasons?.some((s) =>
+            s.episodes?.some((ep) => ep.url && ep.url.trim())
+        );
+    const hasLink = isSeries
+        ? hasEpisodeLink
+        : Boolean(movie.watchUrl && movie.watchUrl.trim());
 
     return (
         <div onClick={() => onSelect(movie)} className="cursor-pointer">
@@ -75,20 +83,33 @@ export default function MovieCard({
                     </div>
 
                     {hasLink ? (
-                        <Button
-                            as="a"
-                            href={movie.watchUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            onClick={(e) => e.stopPropagation()}
-                            size="sm"
-                            fullWidth
-                            radius="lg"
-                            className="mt-0.5 h-7 sm:h-8 text-[11px] sm:text-xs bg-purple-400/20 hover:bg-purple-500 text-purple-200 hover:text-white border border-purple-300/30 font-semibold backdrop-blur-md transition-all"
-                            startContent={<Play className="w-3 h-3 fill-current" />}
-                        >
-                            Watch Now
-                        </Button>
+                        isSeries ? (
+                            <Button
+                                onPress={() => onSelect(movie)}
+                                size="sm"
+                                fullWidth
+                                radius="lg"
+                                className="mt-0.5 h-7 sm:h-8 text-[11px] sm:text-xs bg-purple-400/20 hover:bg-purple-500 text-purple-200 hover:text-white border border-purple-300/30 font-semibold backdrop-blur-md transition-all"
+                                startContent={<Play className="w-3 h-3 fill-current" />}
+                            >
+                                Watch Now
+                            </Button>
+                        ) : (
+                            <Button
+                                as="a"
+                                href={movie.watchUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                onClick={(e) => e.stopPropagation()}
+                                size="sm"
+                                fullWidth
+                                radius="lg"
+                                className="mt-0.5 h-7 sm:h-8 text-[11px] sm:text-xs bg-purple-400/20 hover:bg-purple-500 text-purple-200 hover:text-white border border-purple-300/30 font-semibold backdrop-blur-md transition-all"
+                                startContent={<Play className="w-3 h-3 fill-current" />}
+                            >
+                                Watch Now
+                            </Button>
+                        )
                     ) : (
                         <Button
                             isDisabled

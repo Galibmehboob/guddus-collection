@@ -79,6 +79,7 @@ export default function App() {
         category: movieData.category,
         poster: movieData.poster,
         watchUrl: movieData.watchUrl,
+        seasons: movieData.seasons || [],
       });
     } else {
       await addDoc(collection(db, "movies"), {
@@ -88,6 +89,7 @@ export default function App() {
         category: movieData.category,
         poster: movieData.poster,
         watchUrl: movieData.watchUrl,
+        seasons: movieData.seasons || [],
         createdAt: Date.now(),
       });
     }

@@ -12,12 +12,22 @@ import {
     Select,
     SelectItem,
 } from "@heroui/react";
-import { Upload, Film, Star, Link as LinkIcon, Crop, Check, X } from "lucide-react";
+import {
+    Upload,
+    Film,
+    Star,
+    Link as LinkIcon,
+    Crop,
+    Check,
+    X,
+    Plus,
+    Trash2,
+    Layers,
+} from "lucide-react";
 import { CATEGORIES } from "../data/initialMovies";
 
 const FORM_CATEGORIES = CATEGORIES.filter((cat) => cat !== "All Movies");
 
-// ক্রপ করা অংশ কেটে ও কম্প্রেস করে Base64-এ রূপান্তর করার ফাংশন
 const getCroppedImg = (imageSrc, pixelCrop) => {
     return new Promise((resolve) => {
         const image = new Image();
@@ -25,7 +35,8 @@ const getCroppedImg = (imageSrc, pixelCrop) => {
         image.onload = () => {
             const canvas = document.createElement("canvas");
             const MAX_WIDTH = 450;
-            const scale = pixelCrop.width > MAX_WIDTH ? MAX_WIDTH / pixelCrop.width : 1;
+            const scale =
+                pixelCrop.width > MAX_WIDTH ? MAX_WIDTH / pixelCrop.width : 1;
 
             canvas.width = pixelCrop.width * scale;
             canvas.height = pixelCrop.height * scale;
@@ -48,6 +59,12 @@ const getCroppedImg = (imageSrc, pixelCrop) => {
     });
 };
 
+const formatUrl = (url) => {
+    const trimmed = (url || "").trim();
+    if (!trimmed) return "";
+    return trimmed.startsWith("http") ? trimmed : `https://${trimmed}`;
+};
+
 export default function AddMovieModal({
     isOpen,
     onClose,
@@ -65,7 +82,15 @@ export default function AddMovieModal({
     const [watchUrl, setWatchUrl] = useState(editingMovie?.watchUrl || "");
     const [posterPreview, setPosterPreview] = useState(editingMovie?.poster || "");
 
-    // ক্রপ করার স্টেটসমূহ
+    // ওয়েব সিরিজের সিজন ও এপিসোড স্টেট
+    const [seasons, setSeasons] = useState(
+        editingMovie?.seasons?.length
+            ? editingMovie.seasons
+            : [{ seasonNumber: 1, episodes: [{ label: "EP 1", url: "" }] }]
+    );
+    const [activeSeasonIdx, setActiveSeasonIdx] = useState(0);
+
+    // ক্রপ করার স্টেট
     const [rawImage, setRawImage] = useState(null);
     const [crop, setCrop] = useState({ x: 0, y: 0 });
     const [zoom, setZoom] = useState(1);
@@ -74,6 +99,8 @@ export default function AddMovieModal({
     const [isSaving, setIsSaving] = useState(false);
     const [error, setError] = useState("");
 
+    const isSeries = category === "Web Series";
+
     const resetForm = () => {
         setTitle("");
         setDescription("");
@@ -81,6 +108,8 @@ export default function AddMovieModal({
         setCategory("English Movie");
         setWatchUrl("");
         setPosterPreview("");
+        setSeasons([{ seasonNumber: 1, episodes: [{ label: "EP 1", url: "" }] }]);
+        setActiveSeasonIdx(0);
         setRawImage(null);
         setCrop({ x: 0, y: 0 });
         setZoom(1);
@@ -117,6 +146,69 @@ export default function AddMovieModal({
         setRawImage(null);
     };
 
+    // নতুন সিজন যোগ করা
+    const handleAddSeason = () => {
+        const nextNum = seasons.length + 1;
+        setSeasons((prev) => [
+            ...prev,
+            { seasonNumber: nextNum, episodes: [{ label: "EP 1", url: "" }] },
+        ]);
+        setActiveSeasonIdx(seasons.length);
+    };
+
+    // সিজন ডিলিট করা (অন্তত ১টি সিজন থাকবে)
+    const handleRemoveSeason = (idx) => {
+        if (seasons.length <= 1) return;
+        const updated = seasons
+            .filter((_, i) => i !== idx)
+            .map((s, i) => ({ ...s, seasonNumber: i + 1 }));
+        setSeasons(updated);
+        setActiveSeasonIdx(Math.max(0, idx - 1));
+    };
+
+    // এপিসোড যোগ করা
+    const handleAddEpisode = () => {
+        setSeasons((prev) =>
+            prev.map((season, idx) => {
+                if (idx !== activeSeasonIdx) return season;
+                const nextEp = season.episodes.length + 1;
+                return {
+                    ...season,
+                    episodes: [...season.episodes, { label: `EP ${nextEp}`, url: "" }],
+                };
+            })
+        );
+    };
+
+    // এপিসোডের নাম বা লিংক আপডেট করা
+    const handleEpisodeChange = (epIdx, field, value) => {
+        setSeasons((prev) =>
+            prev.map((season, sIdx) => {
+                if (sIdx !== activeSeasonIdx) return season;
+                return {
+                    ...season,
+                    episodes: season.episodes.map((ep, eIdx) =>
+                        eIdx === epIdx ? { ...ep, [field]: value } : ep
+                    ),
+                };
+            })
+        );
+    };
+
+    // এপিসোড মুছে ফেলা
+    const handleRemoveEpisode = (epIdx) => {
+        setSeasons((prev) =>
+            prev.map((season, sIdx) => {
+                if (sIdx !== activeSeasonIdx) return season;
+                if (season.episodes.length <= 1) return season;
+                return {
+                    ...season,
+                    episodes: season.episodes.filter((_, eIdx) => eIdx !== epIdx),
+                };
+            })
+        );
+    };
+
     const handleSubmit = async (e) => {
         e.preventDefault();
 
@@ -130,12 +222,15 @@ export default function AddMovieModal({
             return;
         }
 
-        const trimmedUrl = watchUrl.trim();
-        const formattedUrl = trimmedUrl
-            ? trimmedUrl.startsWith("http")
-                ? trimmedUrl
-                : `https://${trimmedUrl}`
-            : "";
+        const cleanedSeasons = isSeries
+            ? seasons.map((s) => ({
+                seasonNumber: s.seasonNumber,
+                episodes: s.episodes.map((ep, i) => ({
+                    label: ep.label.trim() || `EP ${i + 1}`,
+                    url: formatUrl(ep.url),
+                })),
+            }))
+            : [];
 
         setIsSaving(true);
         try {
@@ -146,7 +241,8 @@ export default function AddMovieModal({
                 rating: rating.trim(),
                 category,
                 poster: posterPreview,
-                watchUrl: formattedUrl,
+                watchUrl: isSeries ? "" : formatUrl(watchUrl),
+                seasons: cleanedSeasons,
             });
             resetForm();
             onClose();
@@ -157,12 +253,14 @@ export default function AddMovieModal({
         }
     };
 
+    const currentSeason = seasons[activeSeasonIdx] || seasons[0];
+
     return (
         <Modal
             isOpen={isOpen}
             onClose={handleClose}
             placement="center"
-            size="md"
+            size="lg"
             backdrop="blur"
             scrollBehavior="inside"
             classNames={{
@@ -187,7 +285,7 @@ export default function AddMovieModal({
                             </p>
                         )}
 
-                        {/* যদি নতুন ছবি ক্রপ করা বাকি থাকে তবে ক্রপার দেখাবে */}
+                        {/* ছবি আপলোড ও ক্রপ সেকশন */}
                         {rawImage ? (
                             <div className="flex flex-col gap-3 p-3 rounded-xl bg-white/5 border border-purple-400/30">
                                 <div className="flex items-center justify-between text-xs text-purple-200 font-medium">
@@ -196,7 +294,7 @@ export default function AddMovieModal({
                                     </span>
                                 </div>
 
-                                <div className="relative w-full h-60 rounded-xl overflow-hidden bg-slate-950">
+                                <div className="relative w-full h-56 rounded-xl overflow-hidden bg-slate-950">
                                     <Cropper
                                         image={rawImage}
                                         crop={crop}
@@ -244,9 +342,9 @@ export default function AddMovieModal({
                         ) : (
                             <div>
                                 <label className="block text-sm font-medium text-slate-300 mb-1.5">
-                                    Movie Poster Image
+                                    Movie / Series Poster
                                 </label>
-                                <label className="flex flex-col items-center justify-center w-full h-40 border-2 border-dashed border-white/20 rounded-xl cursor-pointer bg-white/5 hover:bg-purple-500/10 hover:border-purple-400/50 transition-colors overflow-hidden">
+                                <label className="flex flex-col items-center justify-center w-full h-36 border-2 border-dashed border-white/20 rounded-xl cursor-pointer bg-white/5 hover:bg-purple-500/10 hover:border-purple-400/50 transition-colors overflow-hidden">
                                     {posterPreview ? (
                                         <img
                                             src={posterPreview}
@@ -268,17 +366,12 @@ export default function AddMovieModal({
                                         onChange={handleImageUpload}
                                     />
                                 </label>
-                                {posterPreview && (
-                                    <p className="text-[11px] text-slate-400 mt-1">
-                                        ছবি পরিবর্তন করতে ওপরের ছবির ওপর আবার ক্লিক করুন।
-                                    </p>
-                                )}
                             </div>
                         )}
 
                         <Input
                             label="Movie / Series Name"
-                            placeholder="যেমন: Spider-Man"
+                            placeholder="যেমন: Stranger Things"
                             value={title}
                             onValueChange={setTitle}
                             variant="bordered"
@@ -291,12 +384,12 @@ export default function AddMovieModal({
 
                         <Textarea
                             label="Description (Optional)"
-                            placeholder="মুভি বা সিরিজ সম্পর্কে ছোট একটি বিবরণ লিখুন (না দিলেও চলবে)"
+                            placeholder="ছোট একটি বিবরণ লিখুন (না দিলেও চলবে)"
                             value={description}
                             onValueChange={setDescription}
                             variant="bordered"
                             minRows={2}
-                            maxRows={4}
+                            maxRows={3}
                             classNames={{
                                 inputWrapper:
                                     "border-white/15 bg-white/5 hover:border-purple-400/50",
@@ -326,7 +419,7 @@ export default function AddMovieModal({
 
                             <Input
                                 label="Rating (out of 10)"
-                                placeholder="যেমন: 8.5"
+                                placeholder="যেমন: 8.7"
                                 value={rating}
                                 onValueChange={setRating}
                                 variant="bordered"
@@ -339,18 +432,128 @@ export default function AddMovieModal({
                             />
                         </div>
 
-                        <Input
-                            label="Watch Now Link (Optional)"
-                            placeholder="লিংক না দিলে কার্ডে Upcoming দেখাবে"
-                            value={watchUrl}
-                            onValueChange={setWatchUrl}
-                            variant="bordered"
-                            startContent={<LinkIcon className="w-4 h-4 text-purple-300" />}
-                            classNames={{
-                                inputWrapper:
-                                    "border-white/15 bg-white/5 hover:border-purple-400/50",
-                            }}
-                        />
+                        {/* Web Series হলে Season & Episode সেকশন, নাহলে সিঙ্গেল লিংক */}
+                        {isSeries ? (
+                            <div className="p-3.5 rounded-xl bg-white/5 border border-purple-400/25 flex flex-col gap-3">
+                                <div className="flex items-center justify-between">
+                                    <span className="text-sm font-semibold text-purple-200 flex items-center gap-1.5">
+                                        <Layers className="w-4 h-4" /> Seasons &amp; Episodes
+                                    </span>
+                                    <Button
+                                        size="sm"
+                                        variant="flat"
+                                        className="h-7 px-2.5 text-xs bg-purple-500/25 text-purple-200 border border-purple-400/30"
+                                        startContent={<Plus className="w-3.5 h-3.5" />}
+                                        onPress={handleAddSeason}
+                                    >
+                                        Add Season
+                                    </Button>
+                                </div>
+
+                                {/* সিজন ট্যাব */}
+                                <div className="flex flex-wrap gap-1.5">
+                                    {seasons.map((s, idx) => (
+                                        <div key={s.seasonNumber} className="flex items-center gap-1">
+                                            <Button
+                                                size="sm"
+                                                radius="full"
+                                                variant="flat"
+                                                className={
+                                                    idx === activeSeasonIdx
+                                                        ? "h-7 px-3 text-xs bg-purple-500 text-white font-semibold"
+                                                        : "h-7 px-3 text-xs bg-white/10 text-slate-300"
+                                                }
+                                                onPress={() => setActiveSeasonIdx(idx)}
+                                            >
+                                                Season {s.seasonNumber}
+                                            </Button>
+                                            {seasons.length > 1 && idx === activeSeasonIdx && (
+                                                <Button
+                                                    isIconOnly
+                                                    size="sm"
+                                                    variant="light"
+                                                    aria-label="Remove season"
+                                                    className="w-6 h-6 min-w-6 text-rose-300 hover:bg-rose-500/20 rounded-full"
+                                                    onPress={() => handleRemoveSeason(idx)}
+                                                >
+                                                    <X className="w-3.5 h-3.5" />
+                                                </Button>
+                                            )}
+                                        </div>
+                                    ))}
+                                </div>
+
+                                {/* সক্রিয় সিজনের এপিসোড লিস্ট */}
+                                <div className="flex flex-col gap-2">
+                                    {currentSeason.episodes.map((ep, epIdx) => (
+                                        <div key={epIdx} className="flex items-center gap-2">
+                                            <Input
+                                                size="sm"
+                                                aria-label="Episode Name"
+                                                placeholder={`EP ${epIdx + 1}`}
+                                                value={ep.label}
+                                                onValueChange={(val) =>
+                                                    handleEpisodeChange(epIdx, "label", val)
+                                                }
+                                                variant="bordered"
+                                                className="w-24 shrink-0"
+                                                classNames={{
+                                                    inputWrapper: "border-white/15 bg-white/5 h-9",
+                                                }}
+                                            />
+                                            <Input
+                                                size="sm"
+                                                aria-label="Episode Link"
+                                                placeholder="লিংক দিন (ফাঁকা রাখলে Clock/Upcoming)"
+                                                value={ep.url}
+                                                onValueChange={(val) =>
+                                                    handleEpisodeChange(epIdx, "url", val)
+                                                }
+                                                variant="bordered"
+                                                classNames={{
+                                                    inputWrapper: "border-white/15 bg-white/5 h-9",
+                                                }}
+                                            />
+                                            {currentSeason.episodes.length > 1 && (
+                                                <Button
+                                                    isIconOnly
+                                                    size="sm"
+                                                    variant="flat"
+                                                    aria-label="Delete episode"
+                                                    className="w-8 h-8 min-w-8 bg-white/5 hover:bg-rose-500/25 text-rose-300"
+                                                    onPress={() => handleRemoveEpisode(epIdx)}
+                                                >
+                                                    <Trash2 className="w-3.5 h-3.5" />
+                                                </Button>
+                                            )}
+                                        </div>
+                                    ))}
+
+                                    <Button
+                                        size="sm"
+                                        variant="flat"
+                                        className="mt-1 bg-white/10 hover:bg-purple-500/25 text-purple-200 border border-white/10"
+                                        startContent={<Plus className="w-3.5 h-3.5" />}
+                                        onPress={handleAddEpisode}
+                                    >
+                                        Add Episode (Season {currentSeason.seasonNumber})
+                                    </Button>
+                                </div>
+                            </div>
+                        ) : (
+                            <Input
+                                label="Watch Now Link (Optional)"
+                                placeholder="লিংক না দিলে কার্ডে Upcoming দেখাবে"
+                                value={watchUrl}
+                                onValueChange={setWatchUrl}
+                                variant="bordered"
+                                startContent={<LinkIcon className="w-4 h-4 text-purple-300" />}
+                                classNames={{
+                                    inputWrapper:
+                                        "border-white/15 bg-white/5 hover:border-purple-400/50",
+                                }}
+                            />
+                        )}
                     </ModalBody>
 
                     <ModalFooter>
