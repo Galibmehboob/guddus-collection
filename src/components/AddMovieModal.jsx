@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useState, useCallback } from "react";
+import Cropper from "react-easy-crop";
 import {
     Modal,
     ModalContent,
@@ -11,31 +12,38 @@ import {
     Select,
     SelectItem,
 } from "@heroui/react";
-import { Upload, Film, Star, Link as LinkIcon } from "lucide-react";
+import { Upload, Film, Star, Link as LinkIcon, Crop, Check, X } from "lucide-react";
 import { CATEGORIES } from "../data/initialMovies";
 
 const FORM_CATEGORIES = CATEGORIES.filter((cat) => cat !== "All Movies");
 
-// ছবিকে ছোট সাইজে কম্প্রেস করার ফাংশন (Firestore-এর জন্য)
-const compressImage = (file) => {
+// ক্রপ করা অংশ কেটে ও কম্প্রেস করে Base64-এ রূপান্তর করার ফাংশন
+const getCroppedImg = (imageSrc, pixelCrop) => {
     return new Promise((resolve) => {
-        const reader = new FileReader();
-        reader.readAsDataURL(file);
-        reader.onload = (event) => {
-            const img = new Image();
-            img.src = event.target.result;
-            img.onload = () => {
-                const canvas = document.createElement("canvas");
-                const MAX_WIDTH = 450;
-                const scaleSize = MAX_WIDTH / img.width;
-                canvas.width = img.width > MAX_WIDTH ? MAX_WIDTH : img.width;
-                canvas.height =
-                    img.width > MAX_WIDTH ? img.height * scaleSize : img.height;
+        const image = new Image();
+        image.src = imageSrc;
+        image.onload = () => {
+            const canvas = document.createElement("canvas");
+            const MAX_WIDTH = 450;
+            const scale = pixelCrop.width > MAX_WIDTH ? MAX_WIDTH / pixelCrop.width : 1;
 
-                const ctx = canvas.getContext("2d");
-                ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-                resolve(canvas.toDataURL("image/jpeg", 0.75));
-            };
+            canvas.width = pixelCrop.width * scale;
+            canvas.height = pixelCrop.height * scale;
+
+            const ctx = canvas.getContext("2d");
+            ctx.drawImage(
+                image,
+                pixelCrop.x,
+                pixelCrop.y,
+                pixelCrop.width,
+                pixelCrop.height,
+                0,
+                0,
+                canvas.width,
+                canvas.height
+            );
+
+            resolve(canvas.toDataURL("image/jpeg", 0.8));
         };
     });
 };
@@ -56,6 +64,13 @@ export default function AddMovieModal({
     );
     const [watchUrl, setWatchUrl] = useState(editingMovie?.watchUrl || "");
     const [posterPreview, setPosterPreview] = useState(editingMovie?.poster || "");
+
+    // ক্রপ করার স্টেটসমূহ
+    const [rawImage, setRawImage] = useState(null);
+    const [crop, setCrop] = useState({ x: 0, y: 0 });
+    const [zoom, setZoom] = useState(1);
+    const [croppedAreaPixels, setCroppedAreaPixels] = useState(null);
+
     const [isSaving, setIsSaving] = useState(false);
     const [error, setError] = useState("");
 
@@ -66,6 +81,9 @@ export default function AddMovieModal({
         setCategory("English Movie");
         setWatchUrl("");
         setPosterPreview("");
+        setRawImage(null);
+        setCrop({ x: 0, y: 0 });
+        setZoom(1);
         setError("");
     };
 
@@ -74,16 +92,38 @@ export default function AddMovieModal({
         onClose();
     };
 
-    const handleImageUpload = async (e) => {
+    const handleImageUpload = (e) => {
         const file = e.target.files?.[0];
         if (!file) return;
         setError("");
-        const compressedBase64 = await compressImage(file);
-        setPosterPreview(compressedBase64);
+
+        const reader = new FileReader();
+        reader.onload = () => {
+            setRawImage(reader.result);
+            setCrop({ x: 0, y: 0 });
+            setZoom(1);
+        };
+        reader.readAsDataURL(file);
+    };
+
+    const onCropComplete = useCallback((_, croppedPixels) => {
+        setCroppedAreaPixels(croppedPixels);
+    }, []);
+
+    const handleApplyCrop = async () => {
+        if (!rawImage || !croppedAreaPixels) return;
+        const croppedBase64 = await getCroppedImg(rawImage, croppedAreaPixels);
+        setPosterPreview(croppedBase64);
+        setRawImage(null);
     };
 
     const handleSubmit = async (e) => {
         e.preventDefault();
+
+        if (rawImage) {
+            setError("দয়া করে আগে 'Apply Crop' বাটনে ক্লিক করে ছবিটি সেট করুন।");
+            return;
+        }
 
         if (!title.trim() || !rating.trim() || !posterPreview) {
             setError("দয়া করে ছবি আপলোড করুন এবং নাম ও রেটিং পূরণ করুন।");
@@ -126,7 +166,7 @@ export default function AddMovieModal({
             backdrop="blur"
             scrollBehavior="inside"
             classNames={{
-                base: "bg-slate-900/80 backdrop-blur-2xl border border-white/15 text-slate-100 shadow-2xl",
+                base: "bg-slate-900/85 backdrop-blur-2xl border border-white/15 text-slate-100 shadow-2xl",
                 header: "border-b border-white/10",
                 footer: "border-t border-white/10",
             }}
@@ -147,33 +187,94 @@ export default function AddMovieModal({
                             </p>
                         )}
 
-                        <div>
-                            <label className="block text-sm font-medium text-slate-300 mb-1.5">
-                                Movie Poster Image
-                            </label>
-                            <label className="flex flex-col items-center justify-center w-full h-36 border-2 border-dashed border-white/20 rounded-xl cursor-pointer bg-white/5 hover:bg-purple-500/10 hover:border-purple-400/50 transition-colors overflow-hidden">
-                                {posterPreview ? (
-                                    <img
-                                        src={posterPreview}
-                                        alt="Preview"
-                                        className="w-full h-full object-cover"
+                        {/* যদি নতুন ছবি ক্রপ করা বাকি থাকে তবে ক্রপার দেখাবে */}
+                        {rawImage ? (
+                            <div className="flex flex-col gap-3 p-3 rounded-xl bg-white/5 border border-purple-400/30">
+                                <div className="flex items-center justify-between text-xs text-purple-200 font-medium">
+                                    <span className="flex items-center gap-1.5">
+                                        <Crop className="w-4 h-4" /> ছবিটি নড়িয়ে ও জুম করে ঠিক করুন
+                                    </span>
+                                </div>
+
+                                <div className="relative w-full h-60 rounded-xl overflow-hidden bg-slate-950">
+                                    <Cropper
+                                        image={rawImage}
+                                        crop={crop}
+                                        zoom={zoom}
+                                        aspect={4 / 5}
+                                        onCropChange={setCrop}
+                                        onZoomChange={setZoom}
+                                        onCropComplete={onCropComplete}
                                     />
-                                ) : (
-                                    <div className="flex flex-col items-center text-slate-400">
-                                        <Upload className="w-6 h-6 mb-1.5 text-purple-300" />
-                                        <span className="text-xs font-medium">
-                                            ছবি আপলোড করতে এখানে ক্লিক করুন
-                                        </span>
-                                    </div>
+                                </div>
+
+                                <div className="flex items-center gap-3">
+                                    <span className="text-xs text-slate-300 shrink-0">Zoom:</span>
+                                    <input
+                                        type="range"
+                                        min={1}
+                                        max={3}
+                                        step={0.05}
+                                        value={zoom}
+                                        onChange={(e) => setZoom(Number(e.target.value))}
+                                        className="w-full accent-purple-400 cursor-pointer"
+                                    />
+                                </div>
+
+                                <div className="flex justify-end gap-2">
+                                    <Button
+                                        size="sm"
+                                        variant="flat"
+                                        className="bg-white/10 text-slate-200"
+                                        startContent={<X className="w-3.5 h-3.5" />}
+                                        onPress={() => setRawImage(null)}
+                                    >
+                                        Cancel
+                                    </Button>
+                                    <Button
+                                        size="sm"
+                                        className="bg-purple-500 text-white font-medium"
+                                        startContent={<Check className="w-3.5 h-3.5" />}
+                                        onPress={handleApplyCrop}
+                                    >
+                                        Apply Crop
+                                    </Button>
+                                </div>
+                            </div>
+                        ) : (
+                            <div>
+                                <label className="block text-sm font-medium text-slate-300 mb-1.5">
+                                    Movie Poster Image
+                                </label>
+                                <label className="flex flex-col items-center justify-center w-full h-40 border-2 border-dashed border-white/20 rounded-xl cursor-pointer bg-white/5 hover:bg-purple-500/10 hover:border-purple-400/50 transition-colors overflow-hidden">
+                                    {posterPreview ? (
+                                        <img
+                                            src={posterPreview}
+                                            alt="Preview"
+                                            className="w-full h-full object-contain bg-slate-950"
+                                        />
+                                    ) : (
+                                        <div className="flex flex-col items-center text-slate-400">
+                                            <Upload className="w-6 h-6 mb-1.5 text-purple-300" />
+                                            <span className="text-xs font-medium">
+                                                ছবি আপলোড করতে এখানে ক্লিক করুন
+                                            </span>
+                                        </div>
+                                    )}
+                                    <input
+                                        type="file"
+                                        accept="image/*"
+                                        className="hidden"
+                                        onChange={handleImageUpload}
+                                    />
+                                </label>
+                                {posterPreview && (
+                                    <p className="text-[11px] text-slate-400 mt-1">
+                                        ছবি পরিবর্তন করতে ওপরের ছবির ওপর আবার ক্লিক করুন।
+                                    </p>
                                 )}
-                                <input
-                                    type="file"
-                                    accept="image/*"
-                                    className="hidden"
-                                    onChange={handleImageUpload}
-                                />
-                            </label>
-                        </div>
+                            </div>
+                        )}
 
                         <Input
                             label="Movie / Series Name"
